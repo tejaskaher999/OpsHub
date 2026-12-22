@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opshub-config
+  namespace: opshub
+  labels:
+    app.kubernetes.io/name: opshub
+data:
+  HOST: "0.0.0.0"
+  PORT: "8080"
+  APP_NAME: "OpsHub"
+  APP_ENV: "production"
+  APP_VERSION: "1.0.0"
+  DATA_DIR: "/app/data"
+  LOG_LEVEL: "info"
+  ENABLE_HEALTH_CHECKS: "true"
+  K8S_PORTAL_MODE: "auto"

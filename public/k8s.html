@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kubernetes Application Deployment Portal — OpsHub</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/k8s.css?v=21" />
+</head>
+<body>
+  <!-- TOP BLUE BAR -->
+  <header class="k8s-topbar">
+    <div class="topbar-left">
+      <button class="icon-btn-white" id="menuToggle" type="button" aria-label="Toggle sidebar">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <a class="k8s-brand" href="/k8s#workloads" id="k8sHomeLogo">
+        <svg class="k8s-wheel" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M16 2.5L27.7 9.25V22.75L16 29.5L4.3 22.75V9.25L16 2.5Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+          <circle cx="16" cy="16" r="6.2" fill="none" stroke="currentColor" stroke-width="2"/>
+          <circle cx="16" cy="16" r="1.9" fill="currentColor"/>
+          <path d="M16 5.5v4.3M16 22.2v4.3M6.9 10.7l3.7 2.2M21.4 19.1l3.7 2.2M25.1 10.7l-3.7 2.2M10.6 19.1l-3.7 2.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-word">kubernetes</span>
+      </a>
+      <span class="topbar-sep">/</span>
+      <span class="topbar-title" id="sectionTitle">Workloads</span>
+    </div>
+
+    <div class="topbar-right">
+      <button class="user-pill normal" id="activeUserPill" type="button" title="Click to manage Kubernetes credentials or switch user">
+        <span class="user-dot"></span>
+        <span id="activeUserText">developer · Normal</span>
+      </button>
+      <button class="cluster-badge sim" id="clusterStatusBtn" type="button" title="Click to retry connecting to a live cluster">
+        <span class="status-dot"></span>
+        <span id="clusterStatusText">Connecting…</span>
+      </button>
+      <button class="theme-switch" id="k8sTopThemeToggle" type="button" role="switch" aria-checked="true" title="Toggle Light / Dark Mode">
+        <span class="ts-label ts-light">LIGHT</span>
+        <span class="ts-track"><span class="ts-thumb"></span></span>
+        <span class="ts-label ts-dark">DARK</span>
+      </button>
+      <label class="topbar-autopoll" title="Automatically refresh active view every 8 seconds">
+        <input type="checkbox" id="autoRefreshChk" checked />
+        <span>Auto (8s)</span>
+      </label>
+      <button class="icon-btn-white" id="refreshBtn" type="button" title="Refresh data" aria-label="Refresh">
+        <svg viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+      </button>
+      <button class="create-btn" id="openCreateBtn" type="button">+ CREATE</button>
+    </div>
+  </header>
+
+  <div class="k8s-shell">
+    <!-- SIDEBAR -->
+    <aside class="k8s-sidebar" id="k8sSidebar">
+      <a class="back-link" href="/">← Back to OpsHub</a>
+
+      <div class="nav-group">
+        <div class="nav-group-title"><span class="group-dot"></span>Admin</div>
+        <button class="k-nav sub" data-section="namespaces" type="button">Namespaces</button>
+        <button class="k-nav sub" data-section="nodes" type="button">Nodes</button>
+        <button class="k-nav sub" data-section="persistentvolumes" type="button">Persistent Volumes</button>
+      </div>
+
+      <div class="ns-picker">
+        <label for="nsSelect">Namespace</label>
+        <select id="nsSelect">
+          <option value="all">All namespaces</option>
+          <option value="default" selected>default</option>
+        </select>
+      </div>
+
+      <div class="nav-group">
+        <button class="nav-group-btn active" data-section="workloads" type="button"><span class="group-dot"></span>Workloads</button>
+        <button class="k-nav sub" data-section="deployments" type="button">Deployments</button>
+        <button class="k-nav sub" data-section="replicasets" type="button">Replica Sets</button>
+        <button class="k-nav sub" data-section="jobs" type="button">Jobs</button>
+        <button class="k-nav sub" data-section="pods" type="button">Pods</button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title"><span class="group-dot"></span>Services and discovery</div>
+        <button class="k-nav sub" data-section="services" type="button">Services</button>
+        <button class="k-nav sub" data-section="ingresses" type="button">Ingress</button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title"><span class="group-dot"></span>Storage</div>
+        <button class="k-nav sub" data-section="persistentvolumeclaims" type="button">Persistent Volume Claims</button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title"><span class="group-dot"></span>Config</div>
+        <button class="k-nav sub" data-section="secrets" type="button">Secrets</button>
+        <button class="k-nav sub" data-section="configmaps" type="button">Config Maps</button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title"><span class="group-dot"></span>Operations</div>
+        <button class="k-nav sub" data-section="logsreader" type="button">Logs Reader</button>
+        <button class="k-nav sub" data-section="terminal" type="button">Shell Terminal</button>
+        <button class="k-nav sub" data-section="credentials" type="button">Credentials</button>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="k8s-main">
+      <!-- WORKLOADS OVERVIEW -->
+      <section id="viewWorkloads">
+        <div class="charts-grid" id="chartsGrid">
+          <div class="card chart-card">
+            <div class="card-head">
+              <div>
+                <h2>CPU usage history</h2>
+                <div class="muted small mono" id="cpuSourceLabel">Collecting real telemetry…</div>
+              </div>
+              <span class="chart-unit" id="cpuPeakLabel">cores</span>
+            </div>
+            <div class="chart-wrap" id="cpuChart"></div>
+          </div>
+          <div class="card chart-card">
+            <div class="card-head">
+              <div>
+                <h2>Memory usage history</h2>
+                <div class="muted small mono" id="memSourceLabel">Collecting real telemetry…</div>
+              </div>
+              <span class="chart-unit" id="memPeakLabel">Mi</span>
+            </div>
+            <div class="chart-wrap" id="memChart"></div>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="card-head">
+            <h2>Deployments</h2>
+            <div class="card-tools">
+              <input class="filter-input" id="depFilter" type="search" placeholder="Filter deployments…" />
+              <span class="count-chip" id="depCount">0</span>
+            </div>
+          </div>
+          <div class="table-scroll" id="overviewDeployments"></div>
+        </div>
+
+        <div class="card table-card">
+          <div class="card-head">
+            <h2>Replica sets</h2>
+            <span class="count-chip" id="rsCount">0</span>
+          </div>
+          <div class="table-scroll" id="overviewReplicaSets"></div>
+        </div>
+
+        <div class="card table-card">
+          <div class="card-head">
+            <h2>Pods</h2>
+            <div class="card-tools">
+              <input class="filter-input" id="podFilter" type="search" placeholder="Filter pods…" />
+              <span class="count-chip" id="podCount">0</span>
+            </div>
+          </div>
+          <div class="table-scroll" id="overviewPods"></div>
+        </div>
+
+        <div class="card table-card">
+          <div class="card-head">
+            <h2>Recent Events</h2>
+            <div class="card-tools">
+              <select class="filter-input" id="eventsLimitSelect" style="min-width:110px" aria-label="Number of events to show">
+                <option value="5" selected>Latest 5</option>
+                <option value="10">Latest 10</option>
+                <option value="20">Latest 20</option>
+              </select>
+              <button class="btn-outline btn-sm" id="viewAllEventsBtn" type="button">View All</button>
+              <span class="count-chip" id="eventsCount">0</span>
+            </div>
+          </div>
+          <div class="table-scroll" id="overviewEvents"></div>
+        </div>
+      </section>
+
+      <!-- SINGLE RESOURCE TABLE VIEW -->
+      <section id="viewTable" hidden>
+        <div class="card table-card">
+          <div class="card-head">
+            <h2 id="tableViewTitle">Resources</h2>
+            <div class="card-tools">
+              <input class="filter-input" id="tableFilter" type="search" placeholder="Filter by name…" />
+              <button class="btn-outline" id="newNsBtn" type="button" hidden>+ New Namespace</button>
+              <button class="btn-primary btn-sm" id="addNodeBtn" type="button" hidden>+ Add Node</button>
+              <span class="count-chip" id="tableCount">0</span>
+            </div>
+          </div>
+          <div class="table-scroll" id="tableContainer"></div>
+        </div>
+      </section>
+
+      <!-- LOGS READER VIEW -->
+      <section id="viewLogsReader" hidden>
+        <div class="card">
+          <div class="card-head">
+            <div class="subtab-bar">
+              <button class="subtab-btn active" data-logtab="pod" type="button">Pod Logs</button>
+              <button class="subtab-btn" data-logtab="app" type="button">OpsHub App Logs</button>
+              <button class="subtab-btn" data-logtab="audit" type="button">Audit Trail</button>
+            </div>
+            <div class="card-tools">
+              <label class="chk small"><input type="checkbox" id="lrAutoRefresh" /> Live tail (4s)</label>
+              <button class="btn-outline btn-sm" id="lrRefreshBtn" type="button">Refresh</button>
+              <button class="btn-outline btn-sm" id="lrCopyBtn" type="button">Copy</button>
+              <button class="btn-outline btn-sm" id="lrDownloadBtn" type="button">Download</button>
+            </div>
+          </div>
+
+          <div class="lr-controls" id="lrControlsBar">
+            <label class="lr-field" id="lrNsPickerWrap">
+              <span>Namespace</span>
+              <select id="lrNsSelect">
+                <option value="all">All namespaces</option>
+              </select>
+            </label>
+            <label class="lr-field" id="lrPodPickerWrap">
+              <span>Pod</span>
+              <select id="lrPodSelect"></select>
+            </label>
+            <label class="lr-field">
+              <span>Lines</span>
+              <select id="lrTailSelect">
+                <option value="50">50</option>
+                <option value="150" selected>150</option>
+                <option value="500">500</option>
+              </select>
+            </label>
+            <label class="lr-field">
+              <span>Level</span>
+              <select id="lrLevelSelect">
+                <option value="all">All levels</option>
+                <option value="info">INFO</option>
+                <option value="warn">WARN</option>
+                <option value="error">ERROR</option>
+              </select>
+            </label>
+            <label class="lr-field lr-grow">
+              <span>Search / Filter</span>
+              <input class="filter-input" id="lrSearchInput" type="search" placeholder="grep logs (status code, IP, pod, keyword…)" />
+            </label>
+            <label class="chk small" id="lrTsWrap"><input type="checkbox" id="lrTimestampsChk" checked /> Timestamps</label>
+          </div>
+
+          <div class="lr-meta-bar">
+            <span id="lrSourceLabel" class="mono small">Select a pod to stream logs</span>
+            <span id="lrLineCount" class="count-chip">0 lines</span>
+          </div>
+
+          <div class="colored-logs mono" id="lrOutput"></div>
+          <div class="table-scroll" id="lrAuditWrap" hidden></div>
+        </div>
+      </section>
+
+      <!-- CREDENTIALS & USER CONTEXT VIEW -->
+      <section id="viewCredentials" hidden>
+        <div class="card cred-hero">
+          <div class="cred-hero-info">
+            <div class="eyebrow">Active Execution Context</div>
+            <div class="cred-hero-title">
+              <span id="credActiveName">developer</span>
+              <span class="role-badge normal" id="credActiveRole">Normal User</span>
+              <span class="status-chip" id="credActivePwState">No password</span>
+            </div>
+            <p class="muted small" id="credActiveDesc">
+              Commands run as the selected Kubernetes user profile. Password verification is required whenever switching to or updating a protected account.
+            </p>
+          </div>
+          <div class="cred-hero-actions">
+            <button class="btn-outline" id="sessionSignInBtn" type="button">Sign In (My Session)</button>
+            <button class="btn-outline" id="sessionSignOutBtn" type="button" hidden>Sign Out</button>
+            <button class="btn-outline" id="quickSwitchNormalBtn" type="button">Use Normal User</button>
+            <button class="btn-primary" id="quickSwitchSuperBtn" type="button">Use Super User</button>
+            <button class="btn-outline" id="addCredProfileBtn" type="button">+ Add Profile</button>
+          </div>
+        </div>
+
+        <div class="card cred-policy-card">
+          <div class="policy-row">
+            <div>
+              <strong>Enforce Read-Only Mode for Normal User</strong>
+              <div class="muted small">When enabled, deploy, YAML apply, scale, restart, namespace creation, and delete operations require switching to a <strong>Super User</strong> account.</div>
+            </div>
+            <label class="switch-label">
+              <input type="checkbox" id="policyReadOnlyToggle" />
+              <span class="switch-text" id="policyStateText">Disabled</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="cred-grid" id="credProfilesGrid"></div>
+
+        <div class="card table-card">
+          <div class="card-head">
+            <h2>Recent Credential &amp; Command Audit</h2>
+            <span class="count-chip" id="credAuditCount">0</span>
+          </div>
+          <div class="table-scroll" id="credAuditTable"></div>
+        </div>
+      </section>
+
+      <!-- SHELL TERMINAL / CLI ACCESS VIEW -->
+      <section id="viewTerminal" hidden>
+        <div class="card term-card">
+          <div class="card-head term-head">
+            <div>
+              <h2>Interactive Shell Terminal</h2>
+              <div class="muted small mono" id="termSessionMeta">Host: — · cwd: —</div>
+            </div>
+            <div class="card-tools">
+              <span class="status-chip ok" id="termUserChip">developer · Normal</span>
+              <button class="btn-outline btn-sm" id="termClearBtn" type="button">Clear</button>
+              <button class="btn-outline btn-sm" id="termCopyBtn" type="button">Copy Output</button>
+            </div>
+          </div>
+
+          <div class="term-quickbar">
+            <span class="muted small">Quick commands:</span>
+            <button class="btn-chip" data-cmd="kubectl get nodes" type="button">kubectl get nodes</button>
+            <button class="btn-chip" data-cmd="kubectl get pods -A" type="button">get pods -A</button>
+            <button class="btn-chip" data-cmd="kubectl get svc -A" type="button">get svc -A</button>
+            <button class="btn-chip" data-cmd="kubectl get pvc -A" type="button">get pvc -A</button>
+            <button class="btn-chip" data-cmd="docker ps" type="button">docker ps</button>
+            <button class="btn-chip" data-cmd="helm list -A" type="button">helm list -A</button>
+            <button class="btn-chip" data-cmd="pwd" type="button">pwd</button>
+            <button class="btn-chip" data-cmd="ls -la" type="button">ls -la</button>
+            <button class="btn-chip" data-cmd="df -h" type="button">df -h</button>
+          </div>
+
+          <div class="term-output mono" id="termOutput" role="log" aria-live="polite"></div>
+
+          <form class="term-input-row" id="termForm" autocomplete="off">
+            <span class="term-prompt mono" id="termPrompt">$</span>
+            <input
+              type="text"
+              id="termInput"
+              class="term-input mono"
+              placeholder="Run any kubectl, docker, helm, or shell command… (↑/↓ history, Ctrl+L clear)"
+              spellcheck="false"
+            />
+            <button class="btn-primary btn-sm" id="termRunBtn" type="submit">RUN</button>
+          </form>
+        </div>
+
+        <div class="card term-notice">
+          <div class="small muted">
+            <strong>Security &amp; Audit:</strong> Commands execute in the OpsHub host/container shell with a 15s timeout and 256 KB output cap, and every command is logged to <strong>Operations → Logs Reader → Audit Trail</strong>. When <strong>Read-Only Mode for Normal User</strong> is enabled in <strong>Credentials</strong>, mutating commands (<code>kubectl apply/delete/scale</code>, <code>docker rm/run</code>, <code>rm</code>, etc.) require switching to a <strong>Super User</strong> account. Set <code>ENABLE_SHELL_TERMINAL=false</code> to disable shell execution entirely.
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- CONTEXT ACTION MENU -->
+  <div class="row-menu" id="rowMenu" hidden></div>
+
+  <!-- MODAL: + CREATE (FORM / YAML / PREVIEW) -->
+  <dialog class="modal modal-lg" id="createModal">
+    <div class="modal-head">
+      <h2>Deploy Application to Kubernetes</h2>
+      <button class="modal-close" data-close="createModal" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="mtab active" data-ctab="form" type="button">Create an app (Form)</button>
+      <button class="mtab" data-ctab="yaml" type="button">Create from YAML</button>
+      <button class="mtab" data-ctab="preview" type="button">Preview YAML</button>
+    </div>
+
+    <form id="deployForm" class="modal-body ctab-panel active" data-ctab-panel="form">
+      <div class="form-grid">
+        <label>App Name *
+          <input name="name" required value="demo-web" pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" placeholder="my-service" />
+        </label>
+        <label>Namespace *
+          <input name="namespace" required value="default" placeholder="default" />
+        </label>
+        <label class="span-2">Container Image *
+          <input name="image" required value="nginx:1.27-alpine" placeholder="ghcr.io/org/app:1.0.0" />
+        </label>
+        <label>Replicas
+          <input name="replicas" type="number" min="0" max="50" value="2" />
+        </label>
+        <label>Container Port
+          <input name="port" type="number" min="1" max="65535" value="80" />
+        </label>
+        <label>Service Type
+          <select name="serviceType">
+            <option value="ClusterIP">ClusterIP (Internal)</option>
+            <option value="NodePort">NodePort (LAN / Host)</option>
+            <option value="LoadBalancer">LoadBalancer</option>
+          </select>
+        </label>
+        <label>Service Port
+          <input name="servicePort" type="number" min="1" max="65535" value="80" />
+        </label>
+        <label>CPU Request / Limit
+          <div class="inline-pair">
+            <input name="cpuReq" value="50m" />
+            <input name="cpuLim" value="250m" />
+          </div>
+        </label>
+        <label>Memory Request / Limit
+          <div class="inline-pair">
+            <input name="memReq" value="64Mi" />
+            <input name="memLim" value="256Mi" />
+          </div>
+        </label>
+        <label>Health Probe Path (optional)
+          <input name="probePath" value="/" placeholder="/healthz" />
+        </label>
+        <label>Ingress Host (optional)
+          <input name="ingressHost" placeholder="demo.local" />
+        </label>
+        <label class="span-2">Environment Variables (KEY=VALUE per line)
+          <textarea name="env" rows="3" class="mono" placeholder="APP_ENV=production&#10;LOG_LEVEL=info"></textarea>
+        </label>
+      </div>
+      <div class="check-row">
+        <label class="chk"><input type="checkbox" name="createService" checked /> Also create Service</label>
+        <label class="chk"><input type="checkbox" name="nonRoot" /> Run as non-root (disable for stock nginx:alpine)</label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-outline" type="button" data-close="createModal">Cancel</button>
+        <button class="btn-primary" type="submit">DEPLOY</button>
+      </div>
+    </form>
+
+    <div class="modal-body ctab-panel" data-ctab-panel="yaml">
+      <div class="yaml-object-bar">
+        <label class="yaml-obj-select-wrap">
+          <span>Kubernetes Object Type</span>
+          <select id="yamlObjectSelect">
+            <option value="app">Deployment + Service (Full App)</option>
+            <option value="deployments">Deployment</option>
+            <option value="pods">Pod</option>
+            <option value="services">Service</option>
+            <option value="persistentvolumeclaims">PersistentVolumeClaim (PVC)</option>
+            <option value="persistentvolumes">PersistentVolume (PV)</option>
+            <option value="configmaps">ConfigMap</option>
+            <option value="secrets">Secret</option>
+            <option value="ingresses">Ingress</option>
+            <option value="jobs">Job</option>
+            <option value="replicasets">ReplicaSet</option>
+            <option value="namespaces">Namespace</option>
+          </select>
+        </label>
+        <div class="yaml-context-badge" id="yamlContextBadge">Auto-detected</div>
+      </div>
+      <div class="template-bar">
+        <span class="muted small">Quick load:</span>
+        <button class="btn-chip" data-tpl="app" type="button">App</button>
+        <button class="btn-chip" data-tpl="pods" type="button">Pod</button>
+        <button class="btn-chip" data-tpl="services" type="button">Service</button>
+        <button class="btn-chip" data-tpl="persistentvolumeclaims" type="button">PVC</button>
+        <button class="btn-chip" data-tpl="configmaps" type="button">ConfigMap</button>
+        <button class="btn-chip" data-tpl="secrets" type="button">Secret</button>
+        <button class="btn-chip" data-tpl="ingresses" type="button">Ingress</button>
+        <button class="btn-chip" data-tpl="jobs" type="button">Job</button>
+      </div>
+      <div class="yaml-editor-shell" id="rawYamlShell">
+        <pre class="yaml-gutter mono" id="rawYamlGutter" aria-hidden="true">1</pre>
+        <div class="yaml-stage">
+          <pre class="yaml-highlight mono" id="rawYamlHighlight" aria-hidden="true"></pre>
+          <textarea id="rawYamlInput" class="yaml-input-layer mono" spellcheck="false" autocomplete="off"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-outline" type="button" data-close="createModal">Cancel</button>
+        <button class="btn-primary" id="applyRawYamlBtn" type="button">APPLY YAML</button>
+      </div>
+    </div>
+
+    <div class="modal-body ctab-panel" data-ctab-panel="preview">
+      <p class="muted small">Exact multi-document Kubernetes YAML generated from your form inputs:</p>
+      <div class="yaml-preview-shell">
+        <pre class="yaml-gutter mono" id="yamlPreviewGutter" aria-hidden="true">1</pre>
+        <pre class="yaml-preview-colored mono" id="yamlPreviewOut"></pre>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-outline" id="copyPreviewBtn" type="button">Copy YAML</button>
+        <button class="btn-primary" id="deployFromPreviewBtn" type="button">DEPLOY NOW</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL: SCALE DEPLOYMENT -->
+  <dialog class="modal modal-sm" id="scaleModal">
+    <div class="modal-head">
+      <h2>Scale Deployment</h2>
+      <button class="modal-close" data-close="scaleModal" type="button" aria-label="Close">×</button>
+    </div>
+    <form id="scaleForm" class="modal-body">
+      <input type="hidden" name="namespace" />
+      <input type="hidden" name="name" />
+      <p>Deployment: <strong id="scaleTargetLabel" class="mono"></strong></p>
+      <p class="muted small">Current replicas: <span id="scaleCurrentVal">0</span></p>
+      <label>Desired replicas
+        <div class="scale-control">
+          <input type="range" id="scaleRange" min="0" max="20" value="1" />
+          <input type="number" name="replicas" id="scaleNumber" min="0" max="50" value="1" />
+        </div>
+      </label>
+      <div class="modal-footer">
+        <button class="btn-outline" type="button" data-close="scaleModal">Cancel</button>
+        <button class="btn-primary" type="submit">SCALE</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: POD LOGS -->
+  <dialog class="modal modal-xl" id="logsModal">
+    <div class="modal-head">
+      <div>
+        <h2>Pod Logs</h2>
+        <div class="muted small mono" id="logsPodLabel">—</div>
+      </div>
+      <button class="modal-close" data-close="logsModal" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="logs-toolbar">
+      <select id="logsTailSelect" aria-label="Tail lines">
+        <option value="50">Last 50 lines</option>
+        <option value="100" selected>Last 100 lines</option>
+        <option value="500">Last 500 lines</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="logsTimestamps" checked /> Timestamps</label>
+      <label class="chk"><input type="checkbox" id="logsAuto" /> Auto-refresh</label>
+      <input class="filter-input" id="logsSearch" type="search" placeholder="Filter logs…" />
+      <div class="logs-toolbar-right">
+        <button class="btn-outline btn-sm" id="logsRefreshBtn" type="button">Refresh</button>
+        <button class="btn-outline btn-sm" id="logsCopyBtn" type="button">Copy</button>
+        <button class="btn-outline btn-sm" id="logsDownloadBtn" type="button">Download</button>
+      </div>
+    </div>
+    <div class="colored-logs modal-logs mono" id="logsOutput">Loading logs…</div>
+  </dialog>
+
+  <!-- MODAL: YAML VIEW / EDIT -->
+  <dialog class="modal modal-lg" id="yamlModal">
+    <div class="modal-head">
+      <div>
+        <h2 id="yamlModalTitle">Resource YAML</h2>
+        <div class="muted small mono" id="yamlModalSub">—</div>
+      </div>
+      <button class="modal-close" data-close="yamlModal" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="yaml-editor-shell" id="editYamlShell">
+        <pre class="yaml-gutter mono" id="editYamlGutter" aria-hidden="true">1</pre>
+        <div class="yaml-stage">
+          <pre class="yaml-highlight mono" id="editYamlHighlight" aria-hidden="true"></pre>
+          <textarea id="editYamlArea" class="yaml-input-layer mono" spellcheck="false" autocomplete="off"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-outline" id="copyResourceYamlBtn" type="button">Copy</button>
+        <button class="btn-outline" id="downloadResourceYamlBtn" type="button">Download</button>
+        <button class="btn-primary" id="applyEditedYamlBtn" type="button">UPDATE</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL: ADD / EDIT CREDENTIAL PROFILE -->
+  <dialog class="modal modal-lg" id="credEditModal">
+    <div class="modal-head">
+      <h2 id="credEditTitle">Edit User Credentials</h2>
+      <button class="modal-close" data-close="credEditModal" type="button" aria-label="Close">×</button>
+    </div>
+    <form id="credEditForm" class="modal-body">
+      <input type="hidden" name="id" />
+      <input type="hidden" name="isNew" value="0" />
+      <div class="form-grid">
+        <label>Username *
+          <input name="username" required maxlength="64" placeholder="e.g., alice or cluster-admin" />
+        </label>
+        <label>Privilege Role *
+          <select name="role">
+            <option value="normal">Normal User</option>
+            <option value="superuser">Super User (Admin)</option>
+          </select>
+        </label>
+        <label>Display Label
+          <input name="label" maxlength="64" placeholder="e.g., Dev Team User" />
+        </label>
+        <label>Allowed Namespaces
+          <input name="allowedNamespaces" maxlength="240" placeholder="default, opshub (or *)" />
+        </label>
+        <label class="span-2">Description
+          <input name="description" maxlength="200" placeholder="What this Kubernetes execution profile is used for" />
+        </label>
+        <label class="span-2">Kubernetes API Server URL (optional override)
+          <input name="k8sServer" placeholder="https://192.168.0.133:6443" />
+        </label>
+        <label>K8s Context Name (optional)
+          <input name="k8sContext" placeholder="homelab-admin" />
+        </label>
+        <label>Bearer Token (encrypted at rest)
+          <input name="token" type="password" autocomplete="new-password" placeholder="Leave blank to keep existing" />
+        </label>
+        <label id="credCurrentPwWrap" hidden>Current Password * (required to save changes)
+          <input name="currentPassword" type="password" autocomplete="current-password" placeholder="Verify current password" />
+        </label>
+        <label id="credNewPwWrap">Set / Change Password
+          <input name="newPassword" type="password" autocomplete="new-password" minlength="4" placeholder="Minimum 4 characters" />
+        </label>
+      </div>
+      <div class="check-row" id="credClearTokenRow" hidden>
+        <label class="chk"><input type="checkbox" name="clearToken" /> Clear saved bearer token</label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-outline" type="button" data-close="credEditModal">Cancel</button>
+        <button class="btn-primary" type="submit">SAVE CREDENTIALS</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: PASSWORD VERIFICATION PROMPT -->
+  <dialog class="modal modal-sm" id="credAuthModal">
+    <div class="modal-head">
+      <h2 id="credAuthTitle">Verify Credentials</h2>
+      <button class="modal-close" data-close="credAuthModal" type="button" aria-label="Close">×</button>
+    </div>
+    <form id="credAuthForm" class="modal-body">
+      <p class="small muted" id="credAuthMessage">Enter the password for this Kubernetes user profile.</p>
+      <label>User Profile
+        <input id="credAuthUserDisplay" type="text" readonly />
+      </label>
+      <label>Password *
+        <input id="credAuthPassword" type="password" required autocomplete="current-password" placeholder="Enter password" />
+      </label>
+      <div class="auth-error small" id="credAuthError" hidden></div>
+      <div class="modal-footer">
+        <button class="btn-outline" type="button" data-close="credAuthModal">Cancel</button>
+        <button class="btn-primary" type="submit" id="credAuthSubmitBtn">VERIFY &amp; CONTINUE</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: FIRST-TIME SUPER USER PASSWORD SETUP -->
+  <dialog class="modal modal-sm" id="superSetupModal">
+    <div class="modal-head">
+      <h2>Initial Super User Setup</h2>
+      <button class="modal-close" data-close="superSetupModal" type="button" aria-label="Close">×</button>
+    </div>
+    <form id="superSetupForm" class="modal-body">
+      <p class="small muted">
+        Welcome to the Kubernetes Deployment Portal! Please set a password for the <strong>Super User (Admin)</strong> account to protect privileged cluster &amp; shell operations. This prompt only appears once.
+      </p>
+      <label>Super User Username
+        <input name="username" value="cluster-admin" required maxlength="64" />
+      </label>
+      <label>Super User Password *
+        <input name="password" type="password" required minlength="4" autocomplete="new-password" placeholder="Minimum 4 characters" />
+      </label>
+      <label>Confirm Password *
+        <input name="confirmPassword" type="password" required minlength="4" autocomplete="new-password" placeholder="Re-enter password" />
+      </label>
+      <div class="check-row">
+        <label class="chk"><input type="checkbox" name="enforceReadOnly" checked /> Enforce Read-Only Mode for Normal User</label>
+      </div>
+      <div class="auth-error small" id="superSetupError" hidden></div>
+      <div class="modal-footer">
+        <button class="btn-primary" type="submit">SAVE SUPER USER PASSWORD</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: ALL EVENTS -->
+  <dialog class="modal modal-xl" id="eventsModal">
+    <div class="modal-head">
+      <div>
+        <h2>All Cluster Events</h2>
+        <div class="muted small mono" id="allEventsSub">—</div>
+      </div>
+      <button class="modal-close" data-close="eventsModal" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="logs-toolbar">
+      <input class="filter-input" id="allEventsFilter" type="search" placeholder="Filter events by reason, object, or message…" style="flex:1" />
+      <span class="count-chip" id="allEventsCount">0</span>
+    </div>
+    <div class="table-scroll" id="allEventsTableWrap" style="max-height:62vh"></div>
+  </dialog>
+
+  <!-- MODAL: ADD WORKER NODE (SUPER USER) -->
+  <dialog class="modal modal-lg" id="addNodeModal">
+    <div class="modal-head">
+      <div>
+        <h2>Add Worker Node to Cluster</h2>
+        <div class="muted small mono" id="addNodeSourceLabel">Super User · kubeadm join</div>
+      </div>
+      <button class="modal-close" data-close="addNodeModal" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="small muted" id="addNodeHint">
+        Run the join command below on your new client/worker node (as root or with <code>sudo</code>) after installing <code>kubeadm</code>, <code>kubelet</code>, and a container runtime (<code>containerd</code>).
+      </p>
+
+      <label>1. Run on the New Client / Worker Node
+        <div style="display:flex;gap:8px;align-items:stretch;">
+          <textarea id="nodeJoinCmdOutput" rows="3" class="mono" readonly style="flex:1;background:var(--bg-code);color:#86efac;"></textarea>
+          <button class="btn-primary btn-sm" id="copyNodeJoinBtn" type="button">Copy</button>
+        </div>
+      </label>
+
+      <label style="margin-top:12px;">2. Control-Plane Token Command (if generating manually on server)
+        <div style="display:flex;gap:8px;align-items:stretch;">
+          <input id="nodeCpCmdOutput" type="text" class="mono" readonly style="flex:1;background:var(--bg-code);color:#7dd3fc;" />
+          <button class="btn-outline btn-sm" id="copyNodeCpBtn" type="button">Copy</button>
+        </div>
+      </label>
+
+      <label style="margin-top:12px;">3. Verify Node Joined (run on Control Plane)
+        <div style="display:flex;gap:8px;align-items:stretch;">
+          <input id="nodeVerifyCmdOutput" type="text" class="mono" readonly value="kubectl get nodes -o wide" style="flex:1;background:var(--bg-code);color:#cbd5e1;" />
+          <button class="btn-outline btn-sm" id="copyNodeVerifyBtn" type="button">Copy</button>
+        </div>
+      </label>
+
+      <div class="modal-footer">
+        <button class="btn-outline" id="regenNodeJoinBtn" type="button">Regenerate Token</button>
+        <button class="btn-primary" type="button" data-close="addNodeModal">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL: PER-USER SESSION SIGN IN -->
+  <dialog class="modal modal-sm" id="sessionLoginModal">
+    <div class="modal-head">
+      <h2>Sign In (Per-Browser Session)</h2>
+      <button class="modal-close" data-close="sessionLoginModal" type="button" aria-label="Close">×</button>
+    </div>
+    <form id="sessionLoginForm" class="modal-body">
+      <p class="small muted">
+        Sign in with your own user profile. Your session uses a secure <code>HttpOnly</code> cookie so multiple users can work concurrently without affecting each other.
+      </p>
+      <label>Username or Profile ID *
+        <input name="username" required autocomplete="username" placeholder="e.g., developer or cluster-admin" />
+      </label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" placeholder="Enter password (if set)" />
+      </label>
+      <div class="auth-error small" id="sessionLoginError" hidden></div>
+      <div class="modal-footer">
+        <button class="btn-outline" type="button" data-close="sessionLoginModal">Cancel</button>
+        <button class="btn-primary" type="submit">SIGN IN</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast-wrap" id="toastWrap" popover="manual" aria-live="polite"></div>
+
+  <script src="/k8s.js?v=21"></script>
+</body>
+</html>

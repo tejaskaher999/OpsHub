@@ -1,0 +1,16 @@
+# Optional: requires Prometheus Operator CRDs installed in the cluster.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: opshub
+  namespace: opshub
+  labels:
+    app.kubernetes.io/name: opshub
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opshub
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s

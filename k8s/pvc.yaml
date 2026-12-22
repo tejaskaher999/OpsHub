@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opshub-data
+  namespace: opshub
+  labels:
+    app.kubernetes.io/name: opshub
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  # Uncomment and set your cluster's StorageClass if needed:
+  # storageClassName: local-path

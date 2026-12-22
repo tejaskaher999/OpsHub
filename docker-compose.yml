@@ -1,0 +1,47 @@
+services:
+  opshub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: opshub:1.0.0
+    container_name: opshub
+    restart: unless-stopped
+    # Run as root with host networking & read-only kubeconfig so the container
+    # can connect to the live Kubernetes API (including kube-system pods) and reuse ./data.
+    user: "0:0"
+    network_mode: host
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "${PORT:-8080}"
+      APP_NAME: "${APP_NAME:-OpsHub}"
+      APP_ENV: "${APP_ENV:-production}"
+      APP_VERSION: "${APP_VERSION:-1.0.0}"
+      DATA_DIR: "/app/data"
+      KUBECONFIG: "/root/.kube/config"
+      K8S_PORTAL_MODE: "${K8S_PORTAL_MODE:-auto}"
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      ENABLE_HEALTH_CHECKS: "${ENABLE_HEALTH_CHECKS:-true}"
+    volumes:
+      - ./data:/app/data
+      - /root/.kube:/root/.kube:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 8080) + '/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+        reservations:
+          cpus: "0.10"
+          memory: 64M

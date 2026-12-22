@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OpsHub — Homelab Command Center &amp; DevOps Toolkit</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/styles.css?v=3" />
+</head>
+<body>
+  <header class="ops-topbar">
+    <div class="topbar-left">
+      <button class="ops-menu-btn" id="opsMenuToggle" type="button" aria-label="Toggle sidebar">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <a class="ops-brand" href="/">
+        <img src="/favicon.svg" alt="OpsHub logo" class="ops-brand-logo" />
+        <span class="ops-brand-word" id="brandName">OpsHub</span>
+      </a>
+      <span class="topbar-sep">/</span>
+      <span class="topbar-section" id="topbarSectionTitle">Services</span>
+    </div>
+
+    <div class="topbar-right">
+      <div class="status-pill topbar-pill" id="sidebarStatus">
+        <span class="dot ok"></span>
+        <span id="sidebarStatusText">Connecting…</span>
+      </div>
+      <div class="topbar-meta-pill mono" id="sidebarMeta">v1.0.0</div>
+      <button class="theme-switch" id="themeToggle" type="button" role="switch" aria-checked="true" title="Toggle Light / Dark Mode">
+        <span class="ts-label ts-light">LIGHT</span>
+        <span class="ts-track"><span class="ts-thumb"></span></span>
+        <span class="ts-label ts-dark">DARK</span>
+      </button>
+      <div class="topbar-actions" id="topbarActions"></div>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <nav class="nav" aria-label="Primary navigation">
+        <button class="nav-item active" data-view="services" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Services</span>
+        </button>
+        <button class="nav-item" data-view="runbooks" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5V5.5M8 8h8M8 12h6"/></svg>
+          <span>Runbooks</span>
+        </button>
+        <button class="nav-item" data-view="toolkit" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          <span>DevOps Toolkit</span>
+        </button>
+        <button class="nav-item" data-view="runtime" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Cluster &amp; Runtime</span>
+        </button>
+        <a class="nav-item nav-portal-link" href="/k8s">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>K8s Deployment Portal</span>
+        </a>
+      </nav>
+    </aside>
+
+    <main class="main">
+      <header class="page-head">
+        <div>
+          <h1 id="pageTitle">Services</h1>
+          <p class="subtitle" id="pageSubtitle">Quick launchpad for your homelab, containers, and observability endpoints.</p>
+        </div>
+      </header>
+
+      <!-- SERVICES VIEW -->
+      <section class="view active" id="view-services" aria-label="Services dashboard">
+        <div class="kpi-row">
+          <div class="kpi-card">
+            <div class="kpi-label">Services</div>
+            <div class="kpi-value" id="kpiBookmarks">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Runbooks</div>
+            <div class="kpi-value" id="kpiNotes">0</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Storage</div>
+            <div class="kpi-value kpi-sm" id="kpiStorage">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Pod / Host</div>
+            <div class="kpi-value kpi-sm mono" id="kpiHost">—</div>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input type="search" id="serviceSearch" placeholder="Search services (press /)" autocomplete="off" />
+          </div>
+          <div class="filter-pills" id="categoryFilters"></div>
+          <div class="toolbar-right">
+            <button class="btn btn-ghost btn-sm" id="checkAllBtn" type="button">Check All</button>
+            <button class="btn btn-ghost btn-sm" id="exportBtn" type="button">Export</button>
+            <label class="btn btn-ghost btn-sm file-btn">
+              Import
+              <input type="file" id="importInput" accept="application/json,.json" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="card-grid" id="servicesGrid"></div>
+      </section>
+
+      <!-- RUNBOOKS VIEW -->
+      <section class="view" id="view-runbooks" aria-label="Runbooks and notes">
+        <div class="toolbar">
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input type="search" id="noteSearch" placeholder="Search runbooks, tags, or commands…" autocomplete="off" />
+          </div>
+          <div class="toolbar-right">
+            <span class="muted small" id="notesCountLabel">0 notes</span>
+          </div>
+        </div>
+
+        <div class="notes-grid" id="notesGrid"></div>
+      </section>
+
+      <!-- TOOLKIT VIEW -->
+      <section class="view" id="view-toolkit" aria-label="DevOps Toolkit">
+        <div class="subtabs" role="tablist">
+          <button class="subtab active" data-tool="k8s" type="button" role="tab">Kubernetes YAML</button>
+          <button class="subtab" data-tool="docker" type="button" role="tab">Dockerfile &amp; Compose</button>
+          <button class="subtab" data-tool="codec" type="button" role="tab">Secrets &amp; Codec</button>
+          <button class="subtab" data-tool="cron" type="button" role="tab">Cron Builder</button>
+        </div>
+
+        <!-- K8s Generator -->
+        <div class="tool-panel active" id="tool-k8s">
+          <div class="split-grid">
+            <form class="panel form-panel" id="k8sForm">
+              <h3>Workload Configuration</h3>
+              <div class="form-row">
+                <label>App Name <input name="name" value="my-app" required /></label>
+                <label>Namespace <input name="namespace" value="default" required /></label>
+              </div>
+              <div class="form-row">
+                <label>Container Image <input name="image" value="ghcr.io/example/my-app:1.0.0" required /></label>
+                <label>Replicas <input name="replicas" type="number" min="1" max="50" value="2" /></label>
+              </div>
+              <div class="form-row">
+                <label>Container Port <input name="port" type="number" min="1" max="65535" value="8080" /></label>
+                <label>Service Type
+                  <select name="serviceType">
+                    <option value="ClusterIP">ClusterIP</option>
+                    <option value="NodePort">NodePort</option>
+                    <option value="LoadBalancer">LoadBalancer</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>CPU Request <input name="cpuReq" value="100m" /></label>
+                <label>CPU Limit <input name="cpuLim" value="500m" /></label>
+              </div>
+              <div class="form-row">
+                <label>Memory Request <input name="memReq" value="128Mi" /></label>
+                <label>Memory Limit <input name="memLim" value="256Mi" /></label>
+              </div>
+              <div class="form-row">
+                <label>Health Probe Path <input name="probePath" value="/healthz" /></label>
+                <label>Ingress Host (optional) <input name="ingressHost" placeholder="app.homelab.local" /></label>
+              </div>
+              <label>Env Vars (KEY=VALUE per line)
+                <textarea name="envVars" rows="3" placeholder="APP_ENV=production&#10;LOG_LEVEL=info"></textarea>
+              </label>
+              <div class="checkbox-row">
+                <label class="check"><input type="checkbox" name="nonRoot" checked /> Hardened non-root securityContext</label>
+                <label class="check"><input type="checkbox" name="pvc" /> Attach PersistentVolumeClaim</label>
+                <label class="check"><input type="checkbox" name="hpa" /> Include HPA autoscaler</label>
+              </div>
+            </form>
+
+            <div class="panel code-panel">
+              <div class="code-header">
+                <span class="mono small">manifests.yaml</span>
+                <div class="btn-group">
+                  <button class="btn btn-ghost btn-xs" id="k8sCopyBtn" type="button">Copy YAML</button>
+                  <button class="btn btn-primary btn-xs" id="k8sDownloadBtn" type="button">Download</button>
+                </div>
+              </div>
+              <pre class="code-out mono" id="k8sOutput"></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Docker Generator -->
+        <div class="tool-panel" id="tool-docker">
+          <div class="split-grid">
+            <form class="panel form-panel" id="dockerForm">
+              <h3>Container Configuration</h3>
+              <div class="form-row">
+                <label>Runtime Stack
+                  <select name="stack">
+                    <option value="node">Node.js (Alpine)</option>
+                    <option value="python">Python (Slim)</option>
+                    <option value="go">Go (Multi-stage Alpine)</option>
+                    <option value="nginx">Static Site (Nginx)</option>
+                  </select>
+                </label>
+                <label>Runtime Version <input name="version" value="22-alpine" /></label>
+              </div>
+              <div class="form-row">
+                <label>Service Name <input name="serviceName" value="web-app" /></label>
+                <label>Exposed Port <input name="port" type="number" min="1" max="65535" value="8080" /></label>
+              </div>
+              <div class="form-row">
+                <label>Start Command (optional) <input name="cmd" placeholder="Auto for selected stack" /></label>
+                <label>Health Endpoint <input name="healthPath" value="/healthz" /></label>
+              </div>
+              <div class="form-row">
+                <label>Restart Policy
+                  <select name="restart">
+                    <option value="unless-stopped">unless-stopped</option>
+                    <option value="always">always</option>
+                    <option value="on-failure">on-failure</option>
+                  </select>
+                </label>
+                <label>Memory Limit <input name="memLimit" value="256m" /></label>
+              </div>
+              <label>Named Volume Path (blank for stateless)
+                <input name="volumePath" placeholder="/app/data" />
+              </label>
+              <div class="checkbox-row">
+                <label class="check"><input type="checkbox" name="readOnly" checked /> Read-only root filesystem</label>
+                <label class="check"><input type="checkbox" name="nonRoot" checked /> Run as non-root user</label>
+              </div>
+            </form>
+
+            <div class="panel code-panel">
+              <div class="code-header">
+                <div class="btn-group">
+                  <button class="btn btn-xs active-tab" data-docker-tab="dockerfile" type="button">Dockerfile</button>
+                  <button class="btn btn-xs" data-docker-tab="compose" type="button">docker-compose.yml</button>
+                </div>
+                <div class="btn-group">
+                  <button class="btn btn-ghost btn-xs" id="dockerCopyBtn" type="button">Copy</button>
+                  <button class="btn btn-primary btn-xs" id="dockerDownloadBtn" type="button">Download</button>
+                </div>
+              </div>
+              <pre class="code-out mono" id="dockerOutput"></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Secrets & Codec -->
+        <div class="tool-panel" id="tool-codec">
+          <div class="codec-grid">
+            <div class="panel">
+              <h3>.env → Kubernetes Secret</h3>
+              <div class="form-row">
+                <label>Secret Name <input id="secretName" value="app-secrets" /></label>
+                <label>Namespace <input id="secretNs" value="default" /></label>
+              </div>
+              <label class="check mb-sm"><input type="checkbox" id="secretBase64" /> Encode values as base64 (<code>data:</code> instead of <code>stringData:</code>)</label>
+              <textarea id="envInput" rows="5" class="mono" placeholder="API_KEY=replace-me&#10;DB_PASSWORD=super-secret&#10;LOG_LEVEL=info">API_KEY=demo-key-change-me
+DB_PASSWORD=change-this-password</textarea>
+              <div class="code-actions">
+                <button class="btn btn-primary btn-xs" id="genSecretBtn" type="button">Generate Secret YAML</button>
+                <button class="btn btn-ghost btn-xs" id="copySecretBtn" type="button">Copy Output</button>
+              </div>
+              <pre class="code-out mono compact" id="secretOutput"></pre>
+            </div>
+
+            <div class="panel">
+              <h3>Base64 Encoder / Decoder</h3>
+              <textarea id="b64Input" rows="4" class="mono" placeholder="Paste text or Base64 string…"></textarea>
+              <div class="code-actions">
+                <button class="btn btn-primary btn-xs" id="b64EncodeBtn" type="button">Encode →</button>
+                <button class="btn btn-ghost btn-xs" id="b64DecodeBtn" type="button">← Decode</button>
+                <button class="btn btn-ghost btn-xs" id="b64CopyBtn" type="button">Copy Output</button>
+              </div>
+              <pre class="code-out mono compact" id="b64Output"></pre>
+
+              <hr class="divider" />
+              <h3>JSON Formatter &amp; Validator</h3>
+              <textarea id="jsonInput" rows="4" class="mono" placeholder='{"hello":"kubernetes"}'></textarea>
+              <div class="code-actions">
+                <button class="btn btn-primary btn-xs" id="jsonPrettyBtn" type="button">Prettify</button>
+                <button class="btn btn-ghost btn-xs" id="jsonMinifyBtn" type="button">Minify</button>
+                <button class="btn btn-ghost btn-xs" id="jsonCopyBtn" type="button">Copy</button>
+              </div>
+              <div class="small" id="jsonStatus"></div>
+            </div>
+
+            <div class="panel full-span">
+              <h3>Random Secret &amp; UUID Generator</h3>
+              <div class="token-controls">
+                <label>Length <input type="number" id="tokenLen" value="32" min="8" max="128" /></label>
+                <label>Format
+                  <select id="tokenFormat">
+                    <option value="hex">Hex</option>
+                    <option value="base64url">Base64URL</option>
+                    <option value="alnum">Alphanumeric</option>
+                    <option value="uuid">UUID v4</option>
+                  </select>
+                </label>
+                <button class="btn btn-primary btn-sm" id="genTokenBtn" type="button">Generate</button>
+                <button class="btn btn-ghost btn-sm" id="copyTokenBtn" type="button">Copy</button>
+              </div>
+              <pre class="code-out mono single-line" id="tokenOutput"></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cron Helper -->
+        <div class="tool-panel" id="tool-cron">
+          <div class="split-grid">
+            <div class="panel">
+              <h3>5-Field Cron Expression</h3>
+              <input id="cronInput" class="mono cron-field" value="*/15 * * * *" />
+              <div class="preset-row">
+                <button class="btn btn-ghost btn-xs" data-cron="* * * * *" type="button">Every minute</button>
+                <button class="btn btn-ghost btn-xs" data-cron="*/15 * * * *" type="button">Every 15m</button>
+                <button class="btn btn-ghost btn-xs" data-cron="0 * * * *" type="button">Hourly</button>
+                <button class="btn btn-ghost btn-xs" data-cron="0 2 * * *" type="button">Daily 02:00</button>
+                <button class="btn btn-ghost btn-xs" data-cron="0 9 * * 1-5" type="button">Weekdays 09:00</button>
+                <button class="btn btn-ghost btn-xs" data-cron="0 3 * * 0" type="button">Weekly Sun</button>
+              </div>
+              <div class="cron-summary" id="cronSummary"></div>
+              <p class="muted small">Order: <code>minute (0-59)  hour (0-23)  day (1-31)  month (1-12)  weekday (0-6, Sun=0)</code></p>
+            </div>
+            <div class="panel">
+              <h3>Next 5 Scheduled Runs (Local Time)</h3>
+              <ol class="cron-runs mono" id="cronRuns"></ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RUNTIME VIEW -->
+      <section class="view" id="view-runtime" aria-label="Cluster and runtime telemetry">
+        <div class="toolbar">
+          <div class="btn-group">
+            <button class="btn btn-primary btn-sm" id="refreshRuntimeBtn" type="button">Refresh Now</button>
+            <label class="check ml-sm"><input type="checkbox" id="autoRefreshToggle" checked /> Auto-refresh (5s)</label>
+          </div>
+          <div class="toolbar-right">
+            <a class="btn btn-ghost btn-sm" href="/healthz" target="_blank" rel="noopener">/healthz</a>
+            <a class="btn btn-ghost btn-sm" href="/readyz" target="_blank" rel="noopener">/readyz</a>
+            <a class="btn btn-ghost btn-sm" href="/metrics" target="_blank" rel="noopener">/metrics</a>
+            <a class="btn btn-ghost btn-sm" href="/api/info" target="_blank" rel="noopener">/api/info</a>
+          </div>
+        </div>
+
+        <div class="runtime-grid">
+          <div class="panel">
+            <h3>Application &amp; Probes</h3>
+            <dl class="meta-list" id="metaApp"></dl>
+          </div>
+          <div class="panel">
+            <h3>Kubernetes Downward API</h3>
+            <dl class="meta-list" id="metaK8s"></dl>
+          </div>
+          <div class="panel">
+            <h3>Host &amp; Resources</h3>
+            <dl class="meta-list" id="metaHost"></dl>
+            <div class="meter-block">
+              <div class="meter-label"><span>System Memory Used</span><span id="sysMemText">—</span></div>
+              <div class="meter"><div class="meter-fill" id="sysMemBar"></div></div>
+            </div>
+            <div class="meter-block">
+              <div class="meter-label"><span>Node Heap Used / Total</span><span id="heapMemText">—</span></div>
+              <div class="meter"><div class="meter-fill accent" id="heapMemBar"></div></div>
+            </div>
+          </div>
+          <div class="panel full-span">
+            <div class="code-header">
+              <h3>Live Prometheus Metrics (<code>/metrics</code>)</h3>
+              <button class="btn btn-ghost btn-xs" id="copyMetricsBtn" type="button">Copy Metrics</button>
+            </div>
+            <pre class="code-out mono compact" id="metricsPreview">Loading…</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: BOOKMARK -->
+  <dialog class="modal" id="bookmarkModal">
+    <form method="dialog" id="bookmarkForm" class="modal-body">
+      <div class="modal-head">
+        <h2 id="bookmarkModalTitle">Add Service</h2>
+        <button class="icon-btn" type="button" data-close-modal="bookmarkModal" aria-label="Close">×</button>
+      </div>
+      <input type="hidden" name="id" />
+      <label>Name <input name="name" required placeholder="e.g., Grafana" maxlength="80" /></label>
+      <label>URL <input name="url" required placeholder="https://service.local or /metrics" maxlength="500" /></label>
+      <div class="form-row">
+        <label>Category <input name="category" placeholder="Homelab" maxlength="40" /></label>
+        <label>Accent Color <input name="color" type="color" value="#6366f1" /></label>
+      </div>
+      <label>Description <textarea name="description" rows="2" maxlength="240" placeholder="Short description of this service"></textarea></label>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" type="button" data-close-modal="bookmarkModal">Cancel</button>
+        <button class="btn btn-primary" type="submit">Save Service</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: NOTE -->
+  <dialog class="modal" id="noteModal">
+    <form method="dialog" id="noteForm" class="modal-body">
+      <div class="modal-head">
+        <h2 id="noteModalTitle">Add Runbook Note</h2>
+        <button class="icon-btn" type="button" data-close-modal="noteModal" aria-label="Close">×</button>
+      </div>
+      <input type="hidden" name="id" />
+      <label>Title <input name="title" required placeholder="e.g., Restart Ingress Controller" maxlength="120" /></label>
+      <div class="form-row">
+        <label>Tags (comma-separated) <input name="tags" placeholder="kubernetes, ops" /></label>
+        <label class="check self-end"><input type="checkbox" name="pinned" /> Pin to top</label>
+      </div>
+      <label>Content / Commands
+        <textarea name="content" rows="8" class="mono" placeholder="kubectl -n ingress-nginx get pods"></textarea>
+      </label>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" type="button" data-close-modal="noteModal">Cancel</button>
+        <button class="btn btn-primary" type="submit">Save Runbook</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="/app.js?v=3"></script>
+</body>
+</html>

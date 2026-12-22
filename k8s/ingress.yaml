@@ -1,0 +1,27 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opshub
+  namespace: opshub
+  labels:
+    app.kubernetes.io/name: opshub
+  annotations:
+    # Adjust for your ingress controller (nginx, traefik, etc.)
+    kubernetes.io/ingress.class: nginx
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  rules:
+    - host: opshub.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opshub
+                port:
+                  name: http
+  # tls:
+  #   - hosts:
+  #       - opshub.local
+  #     secretName: opshub-tls

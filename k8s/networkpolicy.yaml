@@ -1,0 +1,17 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: opshub-netpol
+  namespace: opshub
+  labels:
+    app.kubernetes.io/name: opshub
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: opshub
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080

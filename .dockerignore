@@ -1,0 +1,16 @@
+node_modules
+data
+.git
+.github
+.env
+.env.*
+!.env.example
+*.log
+*.tmp
+test
+k8s
+helm
+README.md
+Makefile
+docker-compose.yml
+.DS_Store
