@@ -2,3 +2,13 @@
 ./data/.*
 /data/*
 /data/.*
+node_modules
+data
+.git
+.github
+.env
+.env.*
+!.env.example
+*.log
+*.tmp
+test
