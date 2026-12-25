@@ -21,6 +21,7 @@
     termBusy: false,
     eventsLimit: 5,
     seenFailedPods: new Set(),
+    lastNodeWarnKey: '',
   };
 
   const SECTION_TITLES = {
@@ -323,7 +324,40 @@ metadata:
     el.appendChild(span);
     el.appendChild(closeBtn);
     wrap.appendChild(el);
-    setTimeout(removeToast, type === 'err' ? 5500 : 3500);
+    setTimeout(removeToast, type === 'err' ? 5500 : type === 'warn' ? 6500 : 3500);
+  }
+
+  function notifyNoWorkerNodes(summary, forceShow = false) {
+    if (!summary || summary.total === 0) return;
+    const key = `${summary.total}:${summary.readyWorkerCount}`;
+    if (summary.total <= 1 || summary.readyWorkerCount === 0) {
+      if (forceShow || state.lastNodeWarnKey !== key) {
+        state.lastNodeWarnKey = key;
+        toast(
+          summary.total <= 1
+            ? 'Warning: Only 1 server node is present (no worker nodes). Please add or turn on a worker node.'
+            : 'Warning: No Ready worker nodes found in the cluster. Please turn on or add a worker node.',
+          'warn'
+        );
+      }
+    } else {
+      state.lastNodeWarnKey = '';
+    }
+  }
+
+  async function checkWorkerNodesAndWarn(forceShow = false) {
+    try {
+      const res = await api('/api/k8s/resources/nodes');
+      const items = res.items || [];
+      const readyWorkers = items.filter((n) => {
+        const isReady = String(n.status || '').toLowerCase() === 'ready';
+        const roles = (n.roles || []).map((r) => String(r).toLowerCase());
+        return isReady && !roles.includes('control-plane') && !roles.includes('master');
+      }).length;
+      notifyNoWorkerNodes({ total: items.length, readyWorkerCount: readyWorkers }, forceShow);
+    } catch {
+      // ignore transient network check errors
+    }
   }
 
   function notifyFailingPods(pods) {
@@ -569,7 +603,7 @@ metadata:
         <td>${esc(r.age || '—')}</td>
         <td class="img-cell" title="${esc(r.image)}">${esc(r.image)}</td>
         <td class="row-actions">
-          <button class="icon-action" data-menu="replicaset|${esc(r.namespace)}|${esc(r.name)}" type="button" aria-label="Actions">${kebabSvg}</button>
+          <button class="icon-action" data-menu="replicaset|${esc(r.namespace)}|${esc(r.name)}|${esc(r.replicas ?? 0)}" type="button" aria-label="Actions">${kebabSvg}</button>
         </td>
       </tr>`
       )
@@ -904,6 +938,7 @@ metadata:
       $('#overviewPods').innerHTML = renderPodsTable(pods);
       renderOverviewEvents();
       notifyFailingPods(data.pods);
+      notifyNoWorkerNodes(data.nodesSummary);
     } catch (err) {
       toast(`Failed to load cluster overview: ${err.message}`, 'err');
     }
@@ -929,14 +964,22 @@ metadata:
         notifyFailingPods(items);
       }
       else if (section === 'services') container.innerHTML = renderServicesTable(items);
-      else if (section === 'ingresses') container.innerHTML = renderGenericTable(items, ['Name', 'Namespace', 'Class', 'Hosts', 'Age'], (x) => [x.name, x.namespace, x.className || x.type || 'nginx', (x.hosts || []).join(', ') || '—', x.age], 'ingresses');
-      else if (section === 'namespaces') container.innerHTML = renderGenericTable(items, ['Name', 'Status', 'Age'], (x) => [x.name, x.status || 'Active', x.age], 'namespaces', true);
-      else if (section === 'nodes') container.innerHTML = renderGenericTable(items, ['Name', 'Status', 'Internal IP', 'Version', 'CPU', 'Memory', 'Age'], (x) => [x.name, x.status, x.internalIP || '—', x.version || '—', x.cpuCapacity || '—', x.memoryCapacity || '—', x.age]);
-      else if (section === 'persistentvolumes') container.innerHTML = renderGenericTable(items, ['Name', 'Capacity', 'Access Modes', 'Reclaim', 'Status', 'Claim', 'Age'], (x) => [x.name, x.capacity || '—', (x.accessModes || []).join(', '), x.reclaimPolicy || '—', x.status || '—', x.claim || '—', x.age], 'persistentvolumes', true);
-      else if (section === 'persistentvolumeclaims') container.innerHTML = renderGenericTable(items, ['Name', 'Namespace', 'Status', 'Volume', 'Capacity', 'StorageClass', 'Age'], (x) => [x.name, x.namespace, x.status || '—', x.volume || '—', x.capacity || '—', x.storageClass || '—', x.age], 'persistentvolumeclaims');
-      else if (section === 'configmaps') container.innerHTML = renderGenericTable(items, ['Name', 'Namespace', 'Keys', 'Age'], (x) => [x.name, x.namespace, (x.keys || []).join(', ') || '0 keys', x.age], 'configmaps');
-      else if (section === 'secrets') container.innerHTML = renderGenericTable(items, ['Name', 'Namespace', 'Type', 'Keys', 'Age'], (x) => [x.name, x.namespace, x.type || 'Opaque', (x.keys || []).join(', ') || '0 keys', x.age], 'secrets', false, true);
-      else if (section === 'jobs') container.innerHTML = renderGenericTable(items, ['Name', 'Namespace', 'Completions', 'Status', 'Image', 'Age'], (x) => [x.name, x.namespace, x.completions || '1/1', x.status || 'Succeeded', x.image || '—', x.age], 'jobs');
+      else if (section === 'ingresses') container.innerHTML = renderGenericTable(items, ['Name', 'Namespace', 'Class', 'Hosts', 'Age'], (x) => [x.name, x.namespace, x.className || x.type || 'nginx', (x.hosts || []).join(', ') || '—', x.age], 'ingresses', false, false, 'ingress');
+      else if (section === 'namespaces') container.innerHTML = renderGenericTable(items, ['Name', 'Status', 'Age'], (x) => [x.name, x.status || 'Active', x.age], 'namespaces', true, false, 'namespace');
+      else if (section === 'nodes') {
+        container.innerHTML = renderGenericTable(items, ['Name', 'Status', 'Internal IP', 'Version', 'CPU', 'Memory', 'Age'], (x) => [x.name, x.status, x.internalIP || '—', x.version || '—', x.cpuCapacity || '—', x.memoryCapacity || '—', x.age], '', true, false, 'node');
+        const readyWorkers = items.filter((n) => {
+          const isReady = String(n.status || '').toLowerCase() === 'ready';
+          const roles = (n.roles || []).map((r) => String(r).toLowerCase());
+          return isReady && !roles.includes('control-plane') && !roles.includes('master');
+        }).length;
+        notifyNoWorkerNodes({ total: items.length, readyWorkerCount: readyWorkers });
+      }
+      else if (section === 'persistentvolumes') container.innerHTML = renderGenericTable(items, ['Name', 'Capacity', 'Access Modes', 'Reclaim', 'Status', 'Claim', 'Age'], (x) => [x.name, x.capacity || '—', (x.accessModes || []).join(', '), x.reclaimPolicy || '—', x.status || '—', x.claim || '—', x.age], 'persistentvolumes', true, false, 'persistentvolume');
+      else if (section === 'persistentvolumeclaims') container.innerHTML = renderGenericTable(items, ['Name', 'Namespace', 'Status', 'Volume', 'Capacity', 'StorageClass', 'Age'], (x) => [x.name, x.namespace, x.status || '—', x.volume || '—', x.capacity || '—', x.storageClass || '—', x.age], 'persistentvolumeclaims', false, false, 'persistentvolumeclaim');
+      else if (section === 'configmaps') container.innerHTML = renderGenericTable(items, ['Name', 'Namespace', 'Keys', 'Age'], (x) => [x.name, x.namespace, (x.keys || []).join(', ') || '0 keys', x.age], 'configmaps', false, false, 'configmap');
+      else if (section === 'secrets') container.innerHTML = renderGenericTable(items, ['Name', 'Namespace', 'Type', 'Keys', 'Age'], (x) => [x.name, x.namespace, x.type || 'Opaque', (x.keys || []).join(', ') || '0 keys', x.age], 'secrets', false, true, 'secret');
+      else if (section === 'jobs') container.innerHTML = renderGenericTable(items, ['Name', 'Namespace', 'Completions', 'Status', 'Image', 'Age'], (x) => [x.name, x.namespace, x.completions || '1/1', x.status || 'Succeeded', x.image || '—', x.age], 'jobs', false, false, 'job');
     } catch (err) {
       toast(`Failed to load ${section}: ${err.message}`, 'err');
     }
@@ -964,24 +1007,27 @@ metadata:
     return `<table class="k-table"><thead><tr><th>Name</th><th>Namespace</th><th>Type</th><th>Cluster IP</th><th>Ports</th><th>Age</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
   }
 
-  function renderGenericTable(list, headers, rowFn, deletableKind = '', clusterScoped = false, hideYaml = false) {
+  function renderGenericTable(list, headers, rowFn, deletableKind = '', clusterScoped = false, hideYaml = false, menuKind = '') {
     if (!list.length) return `<table class="k-table"><tbody><tr><td class="empty-cell">No resources found.</td></tr></tbody></table>`;
+    const yamlKind = deletableKind || (menuKind ? `${menuKind}s` : '');
     const rows = list
       .map((item) => {
         const cells = rowFn(item);
+        const nsToken = clusterScoped ? '_' : item.namespace || 'default';
         const first =
-          deletableKind && !hideYaml && !clusterScoped
-            ? `<button class="res-link" data-yaml="${esc(deletableKind)}|${esc(item.namespace || 'default')}|${esc(item.name)}" type="button">${esc(cells[0])}</button>`
+          yamlKind && !hideYaml
+            ? `<button class="res-link" data-yaml="${esc(yamlKind)}|${esc(nsToken)}|${esc(item.name)}" type="button">${esc(cells[0])}</button>`
             : esc(cells[0]);
         const rest = cells.slice(1).map((c) => `<td>${esc(c)}</td>`).join('');
-        const nsToken = clusterScoped ? '_' : item.namespace || 'default';
-        const actionCell = deletableKind
-          ? `<td class="row-actions"><button class="btn-outline btn-sm" data-del="${esc(deletableKind)}|${esc(nsToken)}|${esc(item.name)}" type="button">Delete</button></td>`
-          : '';
+        const actionCell = menuKind
+          ? `<td class="row-actions"><button class="icon-action" data-menu="${esc(menuKind)}|${esc(nsToken)}|${esc(item.name)}" type="button" aria-label="Actions">${kebabSvg}</button></td>`
+          : deletableKind
+            ? `<td class="row-actions"><button class="btn-outline btn-sm" data-del="${esc(deletableKind)}|${esc(nsToken)}|${esc(item.name)}" type="button">Delete</button></td>`
+            : '';
         return `<tr><td><div class="name-cell">${statusIcon(item.status || 'Active')}${first}</div></td>${rest}${actionCell}</tr>`;
       })
       .join('');
-    const extraTh = deletableKind ? '<th></th>' : '';
+    const extraTh = menuKind || deletableKind ? '<th></th>' : '';
     return `<table class="k-table"><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}${extraTh}</tr></thead><tbody>${rows}</tbody></table>`;
   }
 
@@ -1008,6 +1054,12 @@ metadata:
     $('#viewTable').hidden = ['workloads', 'logsreader', 'terminal', 'credentials'].includes(target);
     closeRowMenu();
     refreshCurrent();
+    if (target !== 'workloads' && target !== 'nodes') {
+      checkWorkerNodesAndWarn(true);
+    } else {
+      state.lastNodeWarnKey = '';
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     if (target === 'terminal') {
       setTimeout(() => $('#termInput')?.focus(), 40);
     }
@@ -1121,10 +1173,16 @@ metadata:
       sel.innerHTML = `<option value="">No pods available</option>`;
       return;
     }
-    sel.innerHTML = filtered
+    const allOpt = `<option value="__all__">All pods (${filtered.length})</option>`;
+    const podOpts = filtered
       .map((p) => `<option value="${esc(`${p.namespace}|${p.name}`)}">${esc(nsFilter === 'all' ? `${p.namespace} / ${p.name}` : p.name)}</option>`)
       .join('');
-    if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+    sel.innerHTML = allOpt + podOpts;
+    if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
+      sel.value = prev;
+    } else {
+      sel.value = '__all__';
+    }
   }
 
   async function populateLogPodPicker() {
@@ -1185,7 +1243,7 @@ metadata:
     $('#lrAuditWrap').hidden = !isAudit;
 
     if (tab === 'pod') {
-      if (!Array.isArray(state.lrAllPods) || !$('#lrPodSelect').options.length) await populateLogPodPicker();
+      await populateLogPodPicker();
       const val = $('#lrPodSelect').value;
       if (!val) {
         $('#lrSourceLabel').textContent = 'No pods found in selected namespace';
@@ -1193,9 +1251,39 @@ metadata:
         $('#lrLineCount').textContent = '0 lines';
         return;
       }
-      const [ns, pod] = val.split('|');
       const tail = $('#lrTailSelect').value;
       const ts = $('#lrTimestampsChk').checked;
+      if (val === '__all__') {
+        const nsFilter = $('#lrNsSelect')?.value || 'all';
+        const targetPods = (state.lrAllPods || []).filter((p) => nsFilter === 'all' || p.namespace === nsFilter);
+        const perPodTail = Math.max(15, Math.min(Number(tail) || 150, Math.ceil((Number(tail) || 150) / Math.max(1, targetPods.length))));
+        try {
+          const results = await Promise.allSettled(
+            targetPods.map((p) =>
+              api(`/api/k8s/pods/${encodeURIComponent(p.namespace)}/${encodeURIComponent(p.name)}/logs?tailLines=${perPodTail}&timestamps=${ts}`).then((res) => ({
+                pod: p,
+                logs: res.logs || '',
+              }))
+            )
+          );
+          const combined = [];
+          for (const r of results) {
+            if (r.status !== 'fulfilled' || !r.value.logs) continue;
+            const prefix = nsFilter === 'all' ? `${r.value.pod.namespace}/${r.value.pod.name}` : r.value.pod.name;
+            for (const line of r.value.logs.split('\n')) {
+              if (line.trim()) combined.push(`[${prefix}] ${line}`);
+            }
+          }
+          state.lrRaw = combined.join('\n');
+          $('#lrSourceLabel').textContent = `pod://${nsFilter === 'all' ? '*' : nsFilter}/* (${targetPods.length} pods)`;
+          const count = renderColoredLogs($('#lrOutput'), state.lrRaw, $('#lrSearchInput').value, $('#lrLevelSelect').value);
+          $('#lrLineCount').textContent = `${count} lines`;
+        } catch (err) {
+          $('#lrOutput').innerHTML = `<div class="log-empty">Error: ${esc(err.message)}</div>`;
+        }
+        return;
+      }
+      const [ns, pod] = val.split('|');
       try {
         const res = await api(`/api/k8s/pods/${encodeURIComponent(ns)}/${encodeURIComponent(pod)}/logs?tailLines=${tail}&timestamps=${ts}`);
         state.lrRaw = res.logs || '';
@@ -1360,8 +1448,23 @@ metadata:
     let items = [];
     if (kind === 'deployment') {
       items = [
+        `<button data-rm="logs" type="button">View logs</button>`,
         `<button data-rm="scale" type="button">Scale replicas…</button>`,
         `<button data-rm="restart" type="button">Restart deployment</button>`,
+        `<button data-rm="yaml" type="button">View / Edit YAML</button>`,
+        `<button data-rm="delete" class="danger" type="button">Delete</button>`,
+      ];
+    } else if (kind === 'replicaset') {
+      items = [
+        `<button data-rm="logs" type="button">View logs</button>`,
+        `<button data-rm="scale" type="button">Scale replicas…</button>`,
+        `<button data-rm="restart" type="button">Restart replica set</button>`,
+        `<button data-rm="yaml" type="button">View / Edit YAML</button>`,
+        `<button data-rm="delete" class="danger" type="button">Delete</button>`,
+      ];
+    } else if (kind === 'job') {
+      items = [
+        `<button data-rm="logs" type="button">View logs</button>`,
         `<button data-rm="yaml" type="button">View / Edit YAML</button>`,
         `<button data-rm="delete" class="danger" type="button">Delete</button>`,
       ];
@@ -1371,8 +1474,13 @@ metadata:
         `<button data-rm="yaml" type="button">View YAML</button>`,
         `<button data-rm="delete" class="danger" type="button">Delete pod</button>`,
       ];
-    } else if (kind === 'replicaset') {
+    } else if (kind === 'node') {
       items = [`<button data-rm="yaml" type="button">View YAML</button>`];
+    } else if (kind === 'secret' || kind === 'namespace' || kind === 'persistentvolume') {
+      items = [
+        `<button data-rm="yaml" type="button">View YAML</button>`,
+        `<button data-rm="delete" class="danger" type="button">Delete</button>`,
+      ];
     } else {
       items = [
         `<button data-rm="yaml" type="button">View / Edit YAML</button>`,
@@ -1526,12 +1634,16 @@ spec:
 
   // Logs modal
   async function fetchLogs() {
-    const { namespace, pod } = state.activeLogs;
+    const { kind = 'pods', namespace, pod } = state.activeLogs;
     if (!namespace || !pod) return;
     try {
       const tail = $('#logsTailSelect').value;
       const ts = $('#logsTimestamps').checked;
-      const res = await api(`/api/k8s/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(pod)}/logs?tailLines=${tail}&timestamps=${ts}`);
+      const endpoint =
+        kind === 'pods'
+          ? `/api/k8s/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(pod)}/logs`
+          : `/api/k8s/${encodeURIComponent(kind)}/${encodeURIComponent(namespace)}/${encodeURIComponent(pod)}/logs`;
+      const res = await api(`${endpoint}?tailLines=${tail}&timestamps=${ts}`);
       state.activeLogs.raw = res.logs || '(empty)';
       renderFilteredLogs();
     } catch (err) {
@@ -1543,9 +1655,9 @@ spec:
     renderColoredLogs($('#logsOutput'), state.activeLogs.raw || '', $('#logsSearch').value, 'all');
   }
 
-  function openLogsModal(namespace, pod) {
-    state.activeLogs = { namespace, pod, raw: '' };
-    $('#logsPodLabel').textContent = `${namespace} / ${pod}`;
+  function openLogsModal(namespace, pod, kind = 'pods') {
+    state.activeLogs = { kind: kind || 'pods', namespace, pod, raw: '' };
+    $('#logsPodLabel').textContent = kind === 'pods' ? `${namespace} / ${pod}` : `${kind.replace(/s$/, '')}: ${namespace} / ${pod}`;
     $('#logsOutput').innerHTML = `<div class="log-empty">Loading logs…</div>`;
     $('#logsModal').showModal();
     fetchLogs();
@@ -1617,6 +1729,11 @@ spec:
         await populateLogPodPicker();
       }
       refreshCurrent();
+      if (state.section !== 'workloads' && state.section !== 'nodes') {
+        checkWorkerNodesAndWarn(true);
+      } else {
+        state.lastNodeWarnKey = '';
+      }
     });
 
     window.addEventListener('hashchange', () => {
@@ -1783,30 +1900,36 @@ spec:
       closeRowMenu();
 
       if (act === 'scale') {
+        state.scaleKind = kind;
         const f = $('#scaleForm').elements;
         f.namespace.value = ns;
         f.name.value = name;
         f.replicas.value = replicas;
         $('#scaleRange').value = Math.min(20, replicas);
-        $('#scaleTargetLabel').textContent = `${ns}/${name}`;
+        $('#scaleTargetLabel').textContent = `${kind}: ${ns}/${name}`;
         $('#scaleCurrentVal').textContent = String(replicas);
         $('#scaleModal').showModal();
       } else if (act === 'restart') {
         try {
-          await api(`/api/k8s/deployments/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/restart`, { method: 'POST' });
-          toast(`Rolling restart triggered for ${ns}/${name}`);
+          const targetKind = kind === 'replicaset' ? 'replicasets' : 'deployments';
+          await api(`/api/k8s/${targetKind}/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/restart`, { method: 'POST' });
+          toast(`Restart triggered for ${kind} ${ns}/${name}`);
           refreshCurrent();
         } catch (err) {
           toast(err.message, 'err');
         }
       } else if (act === 'logs') {
-        openLogsModal(ns, name);
+        const logKind = kind === 'pod' ? 'pods' : `${kind}s`;
+        openLogsModal(ns, name, logKind);
       } else if (act === 'yaml') {
-        openYamlModal(`${kind}s`, ns, name);
+        const pluralKind = kind === 'ingress' ? 'ingresses' : `${kind}s`;
+        openYamlModal(pluralKind, ns, name);
       } else if (act === 'delete') {
-        if (!confirm(`Delete ${kind} "${ns}/${name}"?`)) return;
+        const pluralKind = kind === 'ingress' ? 'ingresses' : `${kind}s`;
+        const targetLabel = ns === '_' ? name : `${ns}/${name}`;
+        if (!confirm(`Delete ${kind} "${targetLabel}"?`)) return;
         try {
-          await api(`/api/k8s/resources/${encodeURIComponent(kind + 's')}/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+          await api(`/api/k8s/resources/${encodeURIComponent(pluralKind)}/${encodeURIComponent(ns)}/${encodeURIComponent(name)}`, { method: 'DELETE' });
           toast(`Deleted ${kind}/${name}`);
           refreshCurrent();
         } catch (err) {
@@ -1953,8 +2076,9 @@ spec:
     $('#scaleForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target.elements;
+      const targetKind = state.scaleKind === 'replicaset' ? 'replicasets' : 'deployments';
       try {
-        await api(`/api/k8s/deployments/${encodeURIComponent(f.namespace.value)}/${encodeURIComponent(f.name.value)}/scale`, {
+        await api(`/api/k8s/${targetKind}/${encodeURIComponent(f.namespace.value)}/${encodeURIComponent(f.name.value)}/scale`, {
           method: 'POST',
           body: JSON.stringify({ replicas: Number(f.replicas.value) }),
         });

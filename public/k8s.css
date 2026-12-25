@@ -915,6 +915,16 @@ table.k-table {
   animation: toastSlideIn 0.18s ease;
 }
 .toast.ok { border-color: rgba(16, 185, 129, 0.5); border-left-color: var(--ok); }
+.toast.warn {
+  border-color: rgba(245, 158, 11, 0.6);
+  border-left-color: var(--warn);
+  background: #231b0e;
+  color: #fde68a;
+}
+[data-theme="light"] .toast.warn {
+  background: #fffbeb;
+  color: #92400e;
+}
 .toast.err {
   border-color: rgba(239, 68, 68, 0.6);
   border-left-color: var(--err);

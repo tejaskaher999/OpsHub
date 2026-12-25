@@ -1290,7 +1290,7 @@ function createApp(options = {}) {
             if (/^secrets?$/i.test(kind)) {
               return sendJson(res, 403, { error: 'Viewing Secret YAML requires Super User privileges.' });
             }
-            if (!/^persistentvolumes?$/i.test(kind) && !authStore.isNamespaceAllowed(reqActor, ns)) {
+            if (!/^(persistentvolumes?|nodes?|namespaces?)$/i.test(kind) && !authStore.isNamespaceAllowed(reqActor, ns)) {
               return sendJson(res, 403, { error: `Access to namespace "${ns}" is not allowed for ${reqActor.username}.` });
             }
           }
@@ -1390,6 +1390,65 @@ function createApp(options = {}) {
             message: `Rolling restart triggered for ${ns}/${name}`,
           });
           return sendJson(res, 200, result);
+        }
+        const rsScaleMatch = pathname.match(/^\/api\/k8s\/replicasets\/([^/]+)\/([^/]+)\/scale$/);
+        if (rsScaleMatch && method === 'POST') {
+          const allowed = authStore.checkMutationAllowed('scale_replicaset', reqActor);
+          if (!allowed.ok) return sendJson(res, allowed.statusCode, { error: allowed.error });
+          const ns = decodeURIComponent(rsScaleMatch[1]);
+          if (isStrictSessionUser && !authStore.isNamespaceAllowed(reqActor, ns)) {
+            return sendJson(res, 403, { error: `Namespace "${ns}" is not allowed for ${reqActor.username}.` });
+          }
+          const name = decodeURIComponent(rsScaleMatch[2]);
+          const body = await readJsonBody(req);
+          const result = await k8sPortal.scaleReplicaSet(ns, name, body.replicas);
+          authStore.recordAudit({
+            action: 'scale_replicaset',
+            profileId: reqActor.id,
+            username: reqActor.username,
+            role: reqActor.role,
+            result: 'ok',
+            message: `Scaled ReplicaSet ${ns}/${name} to ${body.replicas} replica(s)`,
+          });
+          return sendJson(res, 200, result);
+        }
+        const rsRestartMatch = pathname.match(/^\/api\/k8s\/replicasets\/([^/]+)\/([^/]+)\/restart$/);
+        if (rsRestartMatch && method === 'POST') {
+          const allowed = authStore.checkMutationAllowed('restart_replicaset', reqActor);
+          if (!allowed.ok) return sendJson(res, allowed.statusCode, { error: allowed.error });
+          const ns = decodeURIComponent(rsRestartMatch[1]);
+          if (isStrictSessionUser && !authStore.isNamespaceAllowed(reqActor, ns)) {
+            return sendJson(res, 403, { error: `Namespace "${ns}" is not allowed for ${reqActor.username}.` });
+          }
+          const name = decodeURIComponent(rsRestartMatch[2]);
+          const result = await k8sPortal.restartReplicaSet(ns, name);
+          authStore.recordAudit({
+            action: 'restart_replicaset',
+            profileId: reqActor.id,
+            username: reqActor.username,
+            role: reqActor.role,
+            result: 'ok',
+            message: `Restart triggered for ReplicaSet ${ns}/${name}`,
+          });
+          return sendJson(res, 200, result);
+        }
+        const workloadLogsMatch = pathname.match(/^\/api\/k8s\/(deployments|replicasets|jobs)\/([^/]+)\/([^/]+)\/logs$/);
+        if (workloadLogsMatch && method === 'GET') {
+          const kind = workloadLogsMatch[1];
+          const ns = decodeURIComponent(workloadLogsMatch[2]);
+          if (isStrictSessionUser && !authStore.isNamespaceAllowed(reqActor, ns)) {
+            return sendJson(res, 403, { error: `Namespace "${ns}" is not allowed for ${reqActor.username}.` });
+          }
+          const name = decodeURIComponent(workloadLogsMatch[3]);
+          return sendJson(
+            res,
+            200,
+            await k8sPortal.getWorkloadLogs(kind, ns, name, {
+              tailLines: parsedUrl.searchParams.get('tailLines') || 100,
+              timestamps: parsedUrl.searchParams.get('timestamps') !== 'false',
+              container: parsedUrl.searchParams.get('container') || '',
+            })
+          );
         }
         const logsMatch = pathname.match(/^\/api\/k8s\/pods\/([^/]+)\/([^/]+)\/logs$/);
         if (logsMatch && method === 'GET') {

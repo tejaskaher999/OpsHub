@@ -820,11 +820,35 @@ function createK8sPortal(dataDir, logger, authStore = null) {
     };
   }
 
+  function summarizeNodes(nodeItems) {
+    const total = nodeItems.length;
+    let ready = 0;
+    let workerCount = 0;
+    let readyWorkerCount = 0;
+    for (const n of nodeItems) {
+      const isReady = String(n.status || '').toLowerCase() === 'ready';
+      if (isReady) ready++;
+      const roles = (n.roles || []).map((r) => String(r).toLowerCase());
+      const isControlPlane = roles.includes('control-plane') || roles.includes('master');
+      if (!isControlPlane) {
+        workerCount++;
+        if (isReady) readyWorkerCount++;
+      }
+    }
+    return {
+      total,
+      ready,
+      workerCount,
+      readyWorkerCount,
+      onlyControlPlane: total <= 1 || readyWorkerCount === 0,
+    };
+  }
+
   async function getOverview(namespace = 'all') {
     await initPromise;
     if (mode === 'live') {
       const nsSeg = namespace && namespace !== 'all' ? `/namespaces/${encodeURIComponent(namespace)}` : '';
-      const [nsRes, depRes, rsRes, podRes, svcRes, evRes, podMetricsRes] = await Promise.all([
+      const [nsRes, depRes, rsRes, podRes, svcRes, evRes, podMetricsRes, nodeRes] = await Promise.all([
         k8sHttpRequest(liveCfg, 'GET', '/api/v1/namespaces'),
         k8sHttpRequest(liveCfg, 'GET', `/apis/apps/v1${nsSeg}/deployments`),
         k8sHttpRequest(liveCfg, 'GET', `/apis/apps/v1${nsSeg}/replicasets`),
@@ -832,7 +856,20 @@ function createK8sPortal(dataDir, logger, authStore = null) {
         k8sHttpRequest(liveCfg, 'GET', `/api/v1${nsSeg}/services`),
         k8sHttpRequest(liveCfg, 'GET', `/api/v1${nsSeg}/events?limit=80`).catch(() => ({ items: [] })),
         k8sHttpRequest(liveCfg, 'GET', `/apis/metrics.k8s.io/v1beta1${nsSeg}/pods`).catch(() => null),
+        k8sHttpRequest(liveCfg, 'GET', '/api/v1/nodes').catch(() => ({ items: [] })),
       ]);
+
+      const mappedNodes = (nodeRes.items || []).map((n) => {
+        const readyCond = n.status?.conditions?.find((c) => c.type === 'Ready');
+        const roles = Object.keys(n.metadata?.labels || {})
+          .filter((k) => k.startsWith('node-role.kubernetes.io/'))
+          .map((k) => k.slice('node-role.kubernetes.io/'.length) || 'worker');
+        return {
+          name: n.metadata?.name,
+          status: readyCond?.status === 'True' ? 'Ready' : 'NotReady',
+          roles,
+        };
+      });
 
       const mappedPods = (podRes.items || []).map(mapLivePod);
       let metricsPayload;
@@ -875,6 +912,7 @@ function createK8sPortal(dataDir, logger, authStore = null) {
         replicaSets: (rsRes.items || []).map(mapLiveRs),
         pods: mappedPods,
         servicesCount: (svcRes.items || []).length,
+        nodesSummary: summarizeNodes(mappedNodes),
         events: (evRes.items || []).slice(0, 80).map((e) => ({
           time: e.lastTimestamp || e.eventTime || e.metadata?.creationTimestamp,
           namespace: e.metadata?.namespace,
@@ -941,6 +979,7 @@ function createK8sPortal(dataDir, logger, authStore = null) {
       replicaSets,
       pods,
       servicesCount: simState.services.filter((s) => matchNs(s, namespace)).length,
+      nodesSummary: summarizeNodes(simState.nodes),
       events: simState.events.filter((e) => matchNs(e, namespace)).slice(0, 80),
       metrics: recordMetricsSample(hostSample.cpuCores, hostSample.memoryMi, 'Host System Telemetry (Real CPU & RAM)'),
     };
@@ -991,7 +1030,19 @@ function createK8sPortal(dataDir, logger, authStore = null) {
           hosts: (item.spec?.rules || []).map((r) => r.host).filter(Boolean),
           capacity: item.spec?.capacity?.storage || item.status?.capacity?.storage || '',
           accessModes: item.spec?.accessModes || [],
-          status: item.status?.phase || (item.status?.conditions?.find((c) => c.type === 'Ready')?.status === 'True' ? 'Ready' : 'Active'),
+          status:
+            k === 'nodes'
+              ? item.status?.conditions?.find((c) => c.type === 'Ready')?.status === 'True'
+                ? 'Ready'
+                : 'NotReady'
+              : item.status?.phase ||
+                (item.status?.conditions?.find((c) => c.type === 'Ready')?.status === 'True' ? 'Ready' : 'Active'),
+          roles:
+            k === 'nodes'
+              ? Object.keys(item.metadata?.labels || {})
+                  .filter((lbl) => lbl.startsWith('node-role.kubernetes.io/'))
+                  .map((lbl) => lbl.slice('node-role.kubernetes.io/'.length) || 'worker')
+              : undefined,
           version: item.status?.nodeInfo?.kubeletVersion || '',
           os: item.status?.nodeInfo?.osImage || '',
           internalIP: (item.status?.addresses || []).find((a) => a.type === 'InternalIP')?.address || '',
@@ -1614,6 +1665,188 @@ function createK8sPortal(dataDir, logger, authStore = null) {
     return { namespace, pod: podName, container: container || pod.containers[0], logs: formatted };
   }
 
+  async function scaleReplicaSet(namespace, name, replicas) {
+    await initPromise;
+    const count = Math.max(0, Math.min(20, Number(replicas)));
+    if (Number.isNaN(count)) {
+      throw Object.assign(new Error('Replicas must be a number (0-20)'), { statusCode: 400 });
+    }
+    if (mode === 'live') {
+      try {
+        await k8sHttpRequest(
+          liveCfg,
+          'PATCH',
+          `/apis/apps/v1/namespaces/${encodeURIComponent(namespace)}/replicasets/${encodeURIComponent(name)}/scale`,
+          { spec: { replicas: count } },
+          'application/merge-patch+json'
+        );
+      } catch (err) {
+        if (err.statusCode === 404 || err.statusCode === 405) {
+          await k8sHttpRequest(
+            liveCfg,
+            'PATCH',
+            `/apis/apps/v1/namespaces/${encodeURIComponent(namespace)}/replicasets/${encodeURIComponent(name)}`,
+            { spec: { replicas: count } },
+            'application/merge-patch+json'
+          );
+        } else {
+          throw err;
+        }
+      }
+      return { namespace, name, replicas: count, mode };
+    }
+
+    const rs = simState.replicaSets.find((r) => r.namespace === namespace && r.name === name);
+    if (!rs) throw Object.assign(new Error(`ReplicaSet ${namespace}/${name} not found`), { statusCode: 404 });
+    rs.replicas = count;
+    rs.ready = count;
+
+    const currentPods = simState.pods.filter(
+      (p) => p.namespace === namespace && (p.replicaSet === name || p.name.startsWith(`${name}-`))
+    );
+    if (count > currentPods.length) {
+      const nodeNames = simState.nodes.map((n) => n.name);
+      const baseName = rs.deployment || name;
+      for (let i = currentPods.length; i < count; i++) {
+        const ip = `10.0.${Math.floor(Math.random() * 4)}.${10 + Math.floor(Math.random() * 230)}`;
+        const pod = makeSimPod(
+          baseName,
+          namespace,
+          rs.hash || hashStr(name),
+          rs.image || 'nginx:1.27-alpine',
+          ip,
+          Number((0.008 + Math.random() * 0.025).toFixed(3)),
+          Number((20 + Math.random() * 28).toFixed(1)),
+          nowIso(),
+          nodeNames[i % nodeNames.length]
+        );
+        pod.replicaSet = name;
+        simState.pods.unshift(pod);
+      }
+    } else if (count < currentPods.length) {
+      const toRemove = new Set(currentPods.slice(0, currentPods.length - count).map((p) => p.name));
+      simState.pods = simState.pods.filter((p) => !toRemove.has(p.name));
+    }
+    pushEvent(namespace, 'Normal', 'ScalingReplicaSet', `ReplicaSet/${name}`, `Scaled replica set ${name} to ${count} replica(s)`);
+    saveSim();
+    return { namespace, name, replicas: count, mode };
+  }
+
+  async function restartReplicaSet(namespace, name) {
+    await initPromise;
+    const ts = nowIso();
+    if (mode === 'live') {
+      await k8sHttpRequest(
+        liveCfg,
+        'PATCH',
+        `/apis/apps/v1/namespaces/${encodeURIComponent(namespace)}/replicasets/${encodeURIComponent(name)}`,
+        {
+          spec: {
+            template: {
+              metadata: {
+                annotations: { 'kubectl.kubernetes.io/restartedAt': ts },
+              },
+            },
+          },
+        },
+        'application/strategic-merge-patch+json'
+      );
+      return { namespace, name, restartedAt: ts, mode };
+    }
+
+    const rs = simState.replicaSets.find((r) => r.namespace === namespace && r.name === name);
+    if (!rs) throw Object.assign(new Error(`ReplicaSet ${namespace}/${name} not found`), { statusCode: 404 });
+    rs.createdAt = ts;
+    simState.pods = simState.pods.filter(
+      (p) => !(p.namespace === namespace && (p.replicaSet === name || p.name.startsWith(`${name}-`)))
+    );
+    const nodeNames = simState.nodes.map((n) => n.name);
+    const baseName = rs.deployment || name;
+    for (let i = 0; i < (rs.replicas || 0); i++) {
+      const ip = `10.0.${Math.floor(Math.random() * 4)}.${10 + Math.floor(Math.random() * 230)}`;
+      const pod = makeSimPod(
+        baseName,
+        namespace,
+        rs.hash || hashStr(name),
+        rs.image || 'nginx:1.27-alpine',
+        ip,
+        Number((0.008 + Math.random() * 0.025).toFixed(3)),
+        Number((20 + Math.random() * 28).toFixed(1)),
+        ts,
+        nodeNames[i % nodeNames.length]
+      );
+      pod.replicaSet = name;
+      simState.pods.unshift(pod);
+    }
+    pushEvent(namespace, 'Normal', 'RolloutRestart', `ReplicaSet/${name}`, `Triggered restart for ReplicaSet/${name}`);
+    saveSim();
+    return { namespace, name, restartedAt: ts, mode };
+  }
+
+  async function getWorkloadLogs(kind, namespace, name, opts = {}) {
+    await initPromise;
+    const k = String(kind).toLowerCase();
+    if (mode === 'live') {
+      const data = await k8sHttpRequest(
+        liveCfg,
+        'GET',
+        `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods`
+      );
+      const pods = data?.items || [];
+      const matching = pods.filter((p) => {
+        const pName = p.metadata?.name || '';
+        const owners = p.metadata?.ownerReferences || [];
+        const labels = p.metadata?.labels || {};
+        if (k === 'replicasets' || k === 'replicaset') {
+          return owners.some((o) => o.kind === 'ReplicaSet' && o.name === name) || pName.startsWith(`${name}-`);
+        }
+        if (k === 'deployments' || k === 'deployment') {
+          return (
+            owners.some((o) => o.kind === 'ReplicaSet' && o.name.startsWith(`${name}-`)) ||
+            labels.app === name ||
+            pName.startsWith(`${name}-`)
+          );
+        }
+        if (k === 'jobs' || k === 'job') {
+          return (
+            owners.some((o) => o.kind === 'Job' && o.name === name) ||
+            labels['job-name'] === name ||
+            pName.startsWith(`${name}-`)
+          );
+        }
+        return false;
+      });
+      if (!matching.length) {
+        throw Object.assign(new Error(`No pods found for ${kind} ${namespace}/${name}`), { statusCode: 404 });
+      }
+      const chosen =
+        matching.find((p) => p.status?.phase === 'Running') ||
+        matching[0];
+      const res = await getPodLogs(namespace, chosen.metadata.name, opts);
+      return { ...res, workloadKind: k, workloadName: name };
+    }
+
+    const matching = simState.pods.filter((p) => {
+      if (p.namespace !== namespace) return false;
+      if (k === 'replicasets' || k === 'replicaset') {
+        return p.replicaSet === name || p.name.startsWith(`${name}-`);
+      }
+      if (k === 'deployments' || k === 'deployment') {
+        return p.deployment === name || p.name.startsWith(`${name}-`);
+      }
+      if (k === 'jobs' || k === 'job') {
+        return p.job === name || p.name.startsWith(`${name}-`);
+      }
+      return false;
+    });
+    if (!matching.length) {
+      throw Object.assign(new Error(`No pods found for ${kind} ${namespace}/${name}`), { statusCode: 404 });
+    }
+    const chosen = matching.find((p) => p.status === 'Running') || matching[0];
+    const res = await getPodLogs(namespace, chosen.name, opts);
+    return { ...res, workloadKind: k, workloadName: name };
+  }
+
   async function getResourceYaml(kind, namespace, name) {
     await initPromise;
     const k = String(kind).toLowerCase();
@@ -1621,12 +1854,16 @@ function createK8sPortal(dataDir, logger, authStore = null) {
       const map = {
         deployments: `/apis/apps/v1/namespaces/${encodeURIComponent(namespace)}/deployments/${encodeURIComponent(name)}`,
         replicasets: `/apis/apps/v1/namespaces/${encodeURIComponent(namespace)}/replicasets/${encodeURIComponent(name)}`,
+        jobs: `/apis/batch/v1/namespaces/${encodeURIComponent(namespace)}/jobs/${encodeURIComponent(name)}`,
         pods: `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(name)}`,
         services: `/api/v1/namespaces/${encodeURIComponent(namespace)}/services/${encodeURIComponent(name)}`,
         ingresses: `/apis/networking.k8s.io/v1/namespaces/${encodeURIComponent(namespace)}/ingresses/${encodeURIComponent(name)}`,
         configmaps: `/api/v1/namespaces/${encodeURIComponent(namespace)}/configmaps/${encodeURIComponent(name)}`,
+        secrets: `/api/v1/namespaces/${encodeURIComponent(namespace)}/secrets/${encodeURIComponent(name)}`,
         persistentvolumeclaims: `/api/v1/namespaces/${encodeURIComponent(namespace)}/persistentvolumeclaims/${encodeURIComponent(name)}`,
         persistentvolumes: `/api/v1/persistentvolumes/${encodeURIComponent(name)}`,
+        namespaces: `/api/v1/namespaces/${encodeURIComponent(name)}`,
+        nodes: `/api/v1/nodes/${encodeURIComponent(name)}`,
       };
       if (!map[k]) throw Object.assign(new Error(`YAML view unsupported for ${kind}`), { statusCode: 400 });
       const obj = await k8sHttpRequest(liveCfg, 'GET', map[k]);
@@ -1658,6 +1895,18 @@ function createK8sPortal(dataDir, logger, authStore = null) {
     } else if (k === 'replicasets' || k === 'replicaset') {
       const rs = simState.replicaSets.find((x) => x.namespace === namespace && x.name === name);
       if (rs) obj = { apiVersion: 'apps/v1', kind: 'ReplicaSet', metadata: { name: rs.name, namespace: rs.namespace, labels: rs.labels }, spec: { replicas: rs.replicas }, status: { readyReplicas: rs.ready } };
+    } else if (k === 'jobs' || k === 'job') {
+      const job = simState.jobs.find((x) => x.namespace === namespace && x.name === name);
+      if (job) obj = { apiVersion: 'batch/v1', kind: 'Job', metadata: { name: job.name, namespace: job.namespace }, spec: { completions: job.completions || 1, template: { spec: { restartPolicy: 'Never', containers: [{ name: job.name, image: job.image || 'busybox:1.36' }] } } } };
+    } else if (k === 'secrets' || k === 'secret') {
+      const sec = simState.secrets.find((x) => x.namespace === namespace && x.name === name);
+      if (sec) obj = { apiVersion: 'v1', kind: 'Secret', metadata: { name: sec.name, namespace: sec.namespace }, type: sec.type || 'Opaque', data: sec.data || {} };
+    } else if (k === 'namespaces' || k === 'namespace') {
+      const nsObj = simState.namespaces.find((x) => x.name === name);
+      if (nsObj) obj = { apiVersion: 'v1', kind: 'Namespace', metadata: { name: nsObj.name }, status: { phase: nsObj.status || 'Active' } };
+    } else if (k === 'nodes' || k === 'node') {
+      const node = simState.nodes.find((x) => x.name === name);
+      if (node) obj = { apiVersion: 'v1', kind: 'Node', metadata: { name: node.name, labels: { ...(node.roles || []).reduce((a, r) => ({ ...a, [`node-role.kubernetes.io/${r}`]: '' }), {}) } }, status: { nodeInfo: { kubeletVersion: node.version }, capacity: { cpu: node.cpuCapacity, memory: node.memoryCapacity } } };
     }
     if (!obj) throw Object.assign(new Error(`${kind} ${namespace}/${name} not found`), { statusCode: 404 });
     return { kind, namespace, name, yaml: toYaml(obj) };
@@ -1753,7 +2002,10 @@ function createK8sPortal(dataDir, logger, authStore = null) {
     applyYaml,
     scaleDeployment,
     restartDeployment,
+    scaleReplicaSet,
+    restartReplicaSet,
     getPodLogs,
+    getWorkloadLogs,
     deleteResource,
     createNamespace,
   };

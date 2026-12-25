@@ -540,4 +540,64 @@ spec:
     const meAfterLogout = await (await req('/api/auth/me', { headers: { Cookie: normalCookie } })).json();
     assert.equal(meAfterLogout.authenticated, false);
   });
+
+  it('supports ReplicaSet scale, restart, workload logs & object YAML views', async () => {
+    const prevMode = process.env.K8S_PORTAL_MODE;
+    process.env.K8S_PORTAL_MODE = 'simulation';
+    try {
+      const rsList = await (await req('/api/k8s/resources/replicasets?namespace=all')).json();
+      assert.ok(rsList.items.length > 0);
+      const targetRs = rsList.items[0];
+
+      // Scale ReplicaSet
+      const scaleRes = await req(
+        `/api/k8s/replicasets/${encodeURIComponent(targetRs.namespace)}/${encodeURIComponent(targetRs.name)}/scale`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ replicas: 4 }),
+        }
+      );
+      assert.equal(scaleRes.status, 200);
+      assert.equal((await scaleRes.json()).replicas, 4);
+
+      // Restart ReplicaSet
+      const restartRes = await req(
+        `/api/k8s/replicasets/${encodeURIComponent(targetRs.namespace)}/${encodeURIComponent(targetRs.name)}/restart`,
+        { method: 'POST' }
+      );
+      assert.equal(restartRes.status, 200);
+
+      // Workload logs for ReplicaSet & Deployment
+      const rsLogs = await req(
+        `/api/k8s/replicasets/${encodeURIComponent(targetRs.namespace)}/${encodeURIComponent(targetRs.name)}/logs?tailLines=50`
+      );
+      assert.equal(rsLogs.status, 200);
+      assert.ok((await rsLogs.json()).logs.length > 0);
+
+      const depList = await (await req('/api/k8s/resources/deployments?namespace=all')).json();
+      if (depList.items.length > 0) {
+        const dep = depList.items[0];
+        const depLogs = await req(
+          `/api/k8s/deployments/${encodeURIComponent(dep.namespace)}/${encodeURIComponent(dep.name)}/logs?tailLines=50`
+        );
+        assert.equal(depLogs.status, 200);
+      }
+
+      // YAML view for Namespace, Node, and Job (if present)
+      const nsYaml = await req('/api/k8s/yaml?kind=namespaces&namespace=_&name=default');
+      assert.equal(nsYaml.status, 200);
+      assert.match((await nsYaml.json()).yaml, /kind:\s*Namespace/);
+
+      const nodeList = await (await req('/api/k8s/resources/nodes?namespace=all')).json();
+      if (nodeList.items.length > 0) {
+        const nodeYaml = await req(`/api/k8s/yaml?kind=nodes&namespace=_&name=${encodeURIComponent(nodeList.items[0].name)}`);
+        assert.equal(nodeYaml.status, 200);
+        assert.match((await nodeYaml.json()).yaml, /kind:\s*Node/);
+      }
+    } finally {
+      if (prevMode === undefined) delete process.env.K8S_PORTAL_MODE;
+      else process.env.K8S_PORTAL_MODE = prevMode;
+    }
+  });
 });
